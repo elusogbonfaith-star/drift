@@ -1,0 +1,1251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Drift — Slow Cinema Footage Finder</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Space+Mono:wght@400;700&family=Lato:wght@300;400&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #08090d;
+    --surface: #0e0f14;
+    --surface2: #13141a;
+    --border: #1e2028;
+    --border-lit: rgba(120,160,255,0.2);
+    --blue: #7ba8ff;
+    --blue-dim: #3a5aaa;
+    --blue-glow: rgba(123,168,255,0.08);
+    --text: #d8dce8;
+    --text-muted: #6b6f80;
+    --text-dim: #3a3d4a;
+    --red: #e06b6b;
+    --green: #6bcfa0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Lato', sans-serif;
+    font-weight: 300;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Ambient background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 60% 40% at 20% 10%, rgba(60,90,180,0.07) 0%, transparent 70%),
+      radial-gradient(ellipse 50% 60% at 80% 80%, rgba(80,50,160,0.05) 0%, transparent 70%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Subtle scanlines */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(255,255,255,0.012) 2px,
+      rgba(255,255,255,0.012) 4px
+    );
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .wrap {
+    position: relative;
+    z-index: 1;
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 56px 28px 100px;
+  }
+
+  /* Header */
+  .header { margin-bottom: 52px; }
+  .header-top { display: flex; align-items: flex-end; gap: 20px; margin-bottom: 6px; }
+  .logo-mark {
+    width: 48px; height: 48px;
+    border-radius: 50%;
+    background: conic-gradient(from 180deg, #7ba8ff22, #3a5aaa44, #7ba8ff11, transparent);
+    border: 1px solid var(--border-lit);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px;
+    flex-shrink: 0;
+    margin-bottom: 6px;
+  }
+  h1 {
+    font-family: 'Playfair Display', serif;
+    font-size: 42px;
+    font-weight: 400;
+    color: var(--text);
+    letter-spacing: -0.01em;
+    line-height: 1;
+  }
+  h1 em { color: var(--blue); font-style: italic; }
+  .tagline {
+    font-size: 12px;
+    color: var(--text-muted);
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    margin-top: 10px;
+  }
+
+  /* Section label */
+  .slabel {
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--blue-dim);
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .slabel::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+  .section { margin-bottom: 28px; }
+
+  /* Mood input area */
+  .mood-wrap {
+    position: relative;
+  }
+  .mood-input {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 18px 20px;
+    font-family: 'Playfair Display', serif;
+    font-size: 22px;
+    font-style: italic;
+    color: var(--text);
+    outline: none;
+    transition: border-color 0.25s, box-shadow 0.25s;
+    line-height: 1.5;
+  }
+  .mood-input:focus {
+    border-color: var(--border-lit);
+    box-shadow: 0 0 0 3px var(--blue-glow), inset 0 1px 0 rgba(123,168,255,0.05);
+  }
+  .mood-input::placeholder { color: var(--text-dim); font-style: italic; }
+
+  /* Mood chips */
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .chip {
+    padding: 5px 12px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    font-size: 11px;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: border-color 0.15s, color 0.15s, background 0.15s;
+    font-family: 'Space Mono', monospace;
+    letter-spacing: 0.02em;
+  }
+  .chip:hover { border-color: var(--blue-dim); color: var(--blue); background: rgba(123,168,255,0.04); }
+
+  /* Keys row */
+  .keys-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+  .field label {
+    display: block;
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 7px;
+  }
+  .field .hint {
+    font-size: 10px;
+    color: var(--text-dim);
+    margin-top: 5px;
+    font-family: 'Space Mono', monospace;
+  }
+  .field input, .field select {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 10px 13px;
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: var(--text);
+    outline: none;
+    transition: border-color 0.2s;
+    appearance: none;
+  }
+  .field input:focus, .field select:focus { border-color: var(--border-lit); }
+
+  /* Toggles row */
+  .toggles { display: flex; gap: 20px; flex-wrap: wrap; margin-top: 14px; }
+  .toggle-item { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .toggle-item input[type=checkbox] {
+    appearance: none;
+    width: 15px; height: 15px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    border-radius: 3px;
+    cursor: pointer;
+    position: relative;
+    transition: border-color 0.2s, background 0.2s;
+  }
+  .toggle-item input:checked { border-color: var(--blue); background: var(--blue); }
+  .toggle-item input:checked::after {
+    content: '';
+    position: absolute;
+    left: 3px; top: 1px;
+    width: 6px; height: 9px;
+    border: 2px solid #000;
+    border-left: none; border-top: none;
+    transform: rotate(45deg);
+  }
+  .toggle-item span { font-size: 12px; color: var(--text-muted); }
+
+  /* Count selector */
+  .count-row { display: flex; gap: 8px; margin-top: 16px; align-items: center; }
+  .count-label { font-family: 'Space Mono', monospace; font-size: 10px; color: var(--text-muted); letter-spacing: 0.1em; text-transform: uppercase; }
+  .count-btn {
+    padding: 5px 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--text-muted);
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    cursor: pointer;
+    transition: border-color 0.15s, color 0.15s;
+  }
+  .count-btn.active { border-color: var(--blue); color: var(--blue); background: rgba(123,168,255,0.06); }
+  .count-btn:hover:not(.active) { border-color: var(--border-lit); color: var(--text); }
+
+  /* Run button */
+  .btn-run {
+    width: 100%;
+    padding: 16px;
+    background: transparent;
+    border: 1px solid var(--blue-dim);
+    color: var(--blue);
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: 6px;
+    transition: background 0.2s, color 0.2s, box-shadow 0.2s;
+    margin-top: 22px;
+    position: relative;
+    overflow: hidden;
+  }
+  .btn-run::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(123,168,255,0.06), transparent);
+    transform: translateX(-100%);
+    transition: transform 0.5s ease;
+  }
+  .btn-run:hover:not(:disabled)::before { transform: translateX(100%); }
+  .btn-run:hover:not(:disabled) { background: rgba(123,168,255,0.08); box-shadow: 0 0 20px rgba(123,168,255,0.12); }
+  .btn-run:disabled { opacity: 0.3; cursor: not-allowed; }
+
+  /* Status */
+  .status-wrap { margin-top: 18px; }
+  .status {
+    padding: 12px 16px;
+    background: var(--surface);
+    border-left: 2px solid var(--border-lit);
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+    line-height: 1.6;
+    min-height: 40px;
+    letter-spacing: 0.03em;
+  }
+  .status.err { border-left-color: var(--red); color: #e08080; }
+  .status.ok { border-left-color: var(--green); color: #80c0a0; }
+  .progress-bar { height: 1px; background: var(--border); margin-top: 6px; overflow: hidden; }
+  .progress-fill { height: 100%; background: linear-gradient(90deg, var(--blue-dim), var(--blue)); width: 0%; transition: width 0.4s ease; }
+
+  /* Stats */
+  .stats-row { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin-top: 28px; }
+  .stat {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 16px;
+  }
+  .stat-n { font-family: 'Playfair Display', serif; font-size: 30px; color: var(--text); }
+  .stat-l { font-family: 'Space Mono', monospace; font-size: 9px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--text-muted); margin-top: 4px; }
+
+  /* Footage grid */
+  .footage-wrap { margin-top: 32px; }
+  .footage-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+  }
+  @media (max-width: 700px) { .footage-grid { grid-template-columns: repeat(2,1fr); } }
+  @media (max-width: 480px) { .footage-grid { grid-template-columns: 1fr; } }
+
+  /* Keyword group header */
+  .kw-group { margin-bottom: 28px; }
+  .kw-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 14px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .kw-num {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    color: var(--blue-dim);
+    min-width: 28px;
+  }
+  .kw-tag {
+    font-family: 'Playfair Display', serif;
+    font-size: 16px;
+    font-style: italic;
+    color: var(--text);
+  }
+  .kw-count {
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    color: var(--text-dim);
+    margin-left: auto;
+  }
+
+  /* Media card */
+  .media-card {
+    position: relative;
+    border-radius: 5px;
+    overflow: hidden;
+    background: var(--surface2);
+    aspect-ratio: 16/9;
+    cursor: pointer;
+    border: 2px solid transparent;
+    transition: border-color 0.15s, transform 0.15s;
+  }
+  .media-card:hover { transform: scale(1.01); }
+  .media-card.selected { border-color: var(--blue); }
+  .media-card img {
+    width: 100%; height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: opacity 0.3s;
+  }
+
+  /* Inline video player */
+  .media-card video {
+    width: 100%; height: 100%;
+    object-fit: cover;
+    display: none;
+    position: absolute;
+    inset: 0;
+  }
+  .media-card.playing video { display: block; }
+  .media-card.playing img { opacity: 0; }
+  .media-card.playing .card-overlay { opacity: 0 !important; }
+  .media-card.playing .card-badge { opacity: 0; }
+
+  /* Play indicator */
+  .play-hint {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 2;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .media-card:hover:not(.playing) .play-hint { opacity: 1; }
+  .play-circle {
+    width: 40px; height: 40px;
+    border-radius: 50%;
+    background: rgba(0,0,0,0.6);
+    border: 1px solid rgba(255,255,255,0.3);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    color: #fff;
+    backdrop-filter: blur(4px);
+  }
+
+  /* Overlay */
+  .card-overlay {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to top, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.2) 50%, transparent 100%);
+    opacity: 0;
+    transition: opacity 0.2s;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+  }
+  .media-card:hover .card-overlay { opacity: 1; }
+  .overlay-info {
+    padding: 8px 8px 4px;
+  }
+  .overlay-source {
+    font-family: 'Space Mono', monospace;
+    font-size: 8px;
+    color: rgba(255,255,255,0.5);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-bottom: 3px;
+  }
+  .overlay-title {
+    font-size: 9px;
+    color: rgba(255,255,255,0.8);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .overlay-actions {
+    display: flex;
+    gap: 0;
+    margin-top: 4px;
+  }
+  .ov-btn {
+    flex: 1;
+    padding: 5px 0;
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    text-align: center;
+    cursor: pointer;
+    border: none;
+    letter-spacing: 0.05em;
+    text-decoration: none;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .ov-save { background: var(--blue); color: #000; font-weight: 700; }
+  .ov-save:hover { background: #a0c4ff; }
+  .ov-view { background: rgba(255,255,255,0.12); color: #fff; }
+  .ov-view:hover { background: rgba(255,255,255,0.22); }
+
+  /* Badge */
+  .card-badge {
+    position: absolute;
+    top: 6px; left: 6px;
+    font-family: 'Space Mono', monospace;
+    font-size: 8px;
+    padding: 2px 6px;
+    border-radius: 2px;
+    z-index: 4;
+    transition: opacity 0.2s;
+  }
+  .badge-vid { background: rgba(123,168,255,0.85); color: #000; }
+  .badge-img { background: rgba(107,207,160,0.85); color: #000; }
+
+  /* Select check */
+  .card-check {
+    position: absolute;
+    top: 6px; right: 6px;
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    background: var(--blue);
+    color: #000;
+    font-size: 11px;
+    font-weight: 700;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 5;
+  }
+  .media-card.selected .card-check { display: flex; }
+
+  .no-thumb {
+    width: 100%; height: 100%;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 6px;
+    color: var(--text-dim);
+    font-size: 22px;
+    background: var(--surface2);
+  }
+  .no-thumb span {
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    color: var(--text-dim);
+  }
+
+  /* Download section */
+  .dl-section {
+    margin-top: 28px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 20px;
+  }
+  .dl-section-title {
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--blue-dim);
+    margin-bottom: 14px;
+  }
+  .dl-btns { display: flex; gap: 10px; flex-wrap: wrap; }
+  .btn-dl {
+    padding: 10px 20px;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: 5px;
+    transition: border-color 0.2s, color 0.2s;
+  }
+  .btn-dl:hover { border-color: var(--blue-dim); color: var(--blue); }
+  .btn-dl:disabled { opacity: 0.35; cursor: not-allowed; }
+  .dl-status {
+    margin-top: 12px;
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    color: var(--text-muted);
+    min-height: 16px;
+  }
+
+  .fade-in { animation: fadeUp 0.35s ease both; }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+  @media (max-width: 600px) { .keys-row { grid-template-columns: 1fr; } .stats-row { grid-template-columns: repeat(2,1fr); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Header -->
+  <div class="header">
+    <div class="header-top">
+      <div class="logo-mark">〜</div>
+      <h1><em>Drift</em></h1>
+    </div>
+    <p class="tagline">Slow Cinema Footage Finder — Music Video Edition</p>
+  </div>
+
+  <!-- Mood Input -->
+  <div class="section">
+    <div class="slabel">Your Mood / Vibe</div>
+    <div class="mood-wrap">
+      <input
+        class="mood-input"
+        id="mood-input"
+        type="text"
+        placeholder="e.g. melancholy late night rain, golden hour solitude..."
+      />
+    </div>
+    <div class="chips" id="chips">
+      <div class="chip" onclick="setChip(this)">melancholy rain city</div>
+      <div class="chip" onclick="setChip(this)">golden hour solitude</div>
+      <div class="chip" onclick="setChip(this)">foggy forest dawn</div>
+      <div class="chip" onclick="setChip(this)">neon reflections night</div>
+      <div class="chip" onclick="setChip(this)">empty streets winter</div>
+      <div class="chip" onclick="setChip(this)">ocean waves dusk</div>
+      <div class="chip" onclick="setChip(this)">smoke slow motion</div>
+      <div class="chip" onclick="setChip(this)">lonely figure walking</div>
+      <div class="chip" onclick="setChip(this)">candle flickering dark</div>
+      <div class="chip" onclick="setChip(this)">slow motion petals falling</div>
+    </div>
+  </div>
+
+  <!-- API Keys -->
+  <div class="section">
+    <div class="slabel">API Keys</div>
+    <div class="keys-row">
+      <div class="field">
+        <label>OpenRouter Key <span style="color:var(--blue)">*</span></label>
+        <input type="password" id="or-key" placeholder="sk-or-v1-..." />
+        <div class="hint">openrouter.ai → Keys</div>
+      </div>
+      <div class="field">
+        <label>Pexels Key</label>
+        <input type="text" id="pexels-key" value="ngjiKUE5JfXhuMi7C5ZLpr8zu1xqrYmu7CckyN0mh5fnVtcuhnbZSb0N" />
+      </div>
+      <div class="field">
+        <label>Pixabay Key</label>
+        <input type="text" id="pixabay-key" value="55248891-5090da90850925c0705e24e94" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Options -->
+  <div class="section">
+    <div class="slabel">Options</div>
+    <div class="keys-row">
+      <div class="field">
+        <label>AI Model</label>
+        <select id="ai-model">
+          <option value="anthropic/claude-haiku-4-5">Claude Haiku 4.5 (fast)</option>
+          <option value="anthropic/claude-sonnet-4-5" selected>Claude Sonnet 4.5</option>
+          <option value="openai/gpt-4o-mini">GPT-4o Mini</option>
+          <option value="meta-llama/llama-3.3-70b-instruct">Llama 3.3 (free)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Results per keyword</label>
+        <input type="number" id="per-kw" value="4" min="1" max="8" />
+        <div class="hint">Videos + photos each</div>
+      </div>
+      <div class="field">
+        <label>Keywords to generate</label>
+        <input type="number" id="kw-count" value="12" min="4" max="20" />
+        <div class="hint">Scenes expanded by AI</div>
+      </div>
+    </div>
+    <div class="toggles">
+      <label class="toggle-item"><input type="checkbox" id="inc-videos" checked /><span>Videos</span></label>
+      <label class="toggle-item"><input type="checkbox" id="inc-photos" checked /><span>Photos</span></label>
+      <label class="toggle-item"><input type="checkbox" id="use-pexels" checked /><span>Pexels</span></label>
+      <label class="toggle-item"><input type="checkbox" id="use-pixabay" checked /><span>Pixabay</span></label>
+    </div>
+  </div>
+
+  <button class="btn-run" id="run-btn" onclick="runDrift()">Find Footage for This Vibe</button>
+
+  <div class="status-wrap">
+    <div class="status" id="status">Enter a mood or vibe above, add your OpenRouter key, then drift.</div>
+    <div class="progress-bar"><div class="progress-fill" id="progress"></div></div>
+  </div>
+
+  <div id="stats" class="stats-row" style="display:none"></div>
+  <div id="footage-wrap" class="footage-wrap"></div>
+  <div id="dl-wrap"></div>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+let allScenes = [];
+let allResults = [];
+const selectedItems = new Set();
+let currentlyPlaying = null;
+
+function setChip(el) {
+  document.getElementById('mood-input').value = el.textContent;
+}
+
+function setStatus(msg, type) {
+  const el = document.getElementById('status');
+  el.textContent = msg;
+  el.className = 'status' + (type ? ' ' + type : '');
+}
+function setProgress(pct) {
+  document.getElementById('progress').style.width = Math.min(100, pct) + '%';
+}
+
+async function callOpenRouter(prompt, apiKey, model) {
+  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ' + apiKey,
+      'HTTP-Referer': window.location.href,
+      'X-Title': 'Drift Footage Finder'
+    },
+    body: JSON.stringify({
+      model,
+      max_tokens: 1200,
+      temperature: 0.7,
+      messages: [{ role: 'user', content: prompt }]
+    })
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error?.message || `API error ${res.status}`);
+  }
+  const data = await res.json();
+  return (data.choices[0].message.content || '').trim();
+}
+
+function parseKeywordsFromAI(text, expected) {
+  let clean = text.replace(/```json|```/gi, '').trim();
+  try {
+    const arr = JSON.parse(clean);
+    if (Array.isArray(arr)) return arr.slice(0, expected);
+  } catch(e) {}
+  // fallback: quoted strings
+  const matches = [...clean.matchAll(/"([^"]+)"/g)].map(m => m[1]);
+  if (matches.length) return matches.slice(0, expected);
+  // last resort: lines
+  return clean.split('\n')
+    .map(l => l.replace(/^\d+\.?\s*[-*]?\s*/, '').trim())
+    .filter(l => l.length > 2)
+    .slice(0, expected);
+}
+
+async function generateKeywords(mood, count, apiKey, model) {
+  const prompt = `You are a cinematographer and music video director. A musician wants slow-paced, cinematic stock footage for a music video with this mood/vibe:
+
+"${mood}"
+
+Generate exactly ${count} search keyword phrases (2-5 words each) for finding slow, cinematic footage that matches this mood. Cover a variety of visual categories:
+- Nature / landscape (forests, water, sky, weather)
+- Urban / city scenes (streets, buildings, lights)
+- Abstract / texture (smoke, light, close-ups)
+- Human moments (people, hands, faces, silhouettes, everyday life)
+- Seasonal / time of day atmosphere
+
+CRITICAL RULES:
+- Keywords must evoke SLOW, CINEMATIC visuals — think drone shots, slow motion, golden hour, long exposures
+- Avoid generic words — be specific and atmospheric
+- Mix English only, 2-5 words per keyword
+- Return ONLY a valid JSON array of ${count} strings, nothing else
+
+Example format: ["misty mountain fog dawn","lonely figure rain street","slow motion water ripple","neon light reflection puddle","hands holding coffee warmth"]`;
+
+  const raw = await callOpenRouter(prompt, apiKey, model);
+  return parseKeywordsFromAI(raw, count);
+}
+
+// --- Search APIs ---
+async function searchPexelsVideos(kw, key, n) {
+  try {
+    const r = await fetch(`https://api.pexels.com/videos/search?query=${encodeURIComponent(kw)}&per_page=${n}&orientation=landscape&size=medium`, { headers: { Authorization: key } });
+    if (!r.ok) return [];
+    const d = await r.json();
+    return (d.videos || []).map(v => {
+      const files = (v.video_files || []).sort((a, b) => (b.width || 0) - (a.width || 0));
+      // Find a good preview (medium quality)
+      const preview = files.find(f => f.quality === 'hd' || f.quality === 'sd') || files[0];
+      return {
+        type: 'Video', source: 'Pexels',
+        title: `Pexels #${v.id}`,
+        photographer: v.user?.name || '',
+        duration: v.duration ? `${v.duration}s` : '—',
+        resolution: `${v.width}x${v.height}`,
+        license: 'Free – Pexels License',
+        preview: v.image || '',
+        previewVideo: preview?.link || '',
+        download: files[0]?.link || '',
+        page: v.url || ''
+      };
+    });
+  } catch { return []; }
+}
+
+async function searchPexelsPhotos(kw, key, n) {
+  try {
+    const r = await fetch(`https://api.pexels.com/v1/search?query=${encodeURIComponent(kw)}&per_page=${n}&orientation=landscape`, { headers: { Authorization: key } });
+    if (!r.ok) return [];
+    const d = await r.json();
+    return (d.photos || []).map(p => ({
+      type: 'Photo', source: 'Pexels',
+      title: p.alt || `Pexels #${p.id}`,
+      photographer: p.photographer || '',
+      duration: '—',
+      resolution: `${p.width}x${p.height}`,
+      license: 'Free – Pexels License',
+      preview: p.src?.medium || '',
+      previewVideo: '',
+      download: p.src?.original || '',
+      page: p.url || ''
+    }));
+  } catch { return []; }
+}
+
+async function searchPixabayVideos(kw, key, n) {
+  try {
+    const r = await fetch(`https://pixabay.com/api/videos/?key=${key}&q=${encodeURIComponent(kw)}&per_page=${n}&safesearch=true`);
+    if (!r.ok) return [];
+    const d = await r.json();
+    return (d.hits || []).map(v => {
+      const best = v.videos?.large || v.videos?.medium || v.videos?.small || {};
+      return {
+        type: 'Video', source: 'Pixabay',
+        title: `Pixabay #${v.id}`,
+        photographer: v.user || '',
+        duration: v.duration ? `${v.duration}s` : '—',
+        resolution: `${best.width || ''}x${best.height || ''}`,
+        license: 'Free – Pixabay License',
+        preview: `https://i.vimeocdn.com/video/${v.picture_id}_295x166.jpg`,
+        previewVideo: best.url || '',
+        download: best.url || '',
+        page: v.pageURL || ''
+      };
+    });
+  } catch { return []; }
+}
+
+async function searchPixabayPhotos(kw, key, n) {
+  try {
+    const r = await fetch(`https://pixabay.com/api/?key=${key}&q=${encodeURIComponent(kw)}&per_page=${n}&safesearch=true&orientation=horizontal`);
+    if (!r.ok) return [];
+    const d = await r.json();
+    return (d.hits || []).map(p => ({
+      type: 'Photo', source: 'Pixabay',
+      title: `Pixabay #${p.id}`,
+      photographer: p.user || '',
+      duration: '—',
+      resolution: `${p.imageWidth}x${p.imageHeight}`,
+      license: 'Free – Pixabay License',
+      preview: p.previewURL || '',
+      previewVideo: '',
+      download: p.largeImageURL || '',
+      page: p.pageURL || ''
+    }));
+  } catch { return []; }
+}
+
+function getFileExt(url, type) {
+  try {
+    const path = new URL(url).pathname;
+    const ext = path.split('.').pop().split('?')[0].toLowerCase();
+    if (['mp4','mov','webm'].includes(ext)) return ext;
+    if (['jpg','jpeg','png','webp'].includes(ext)) return ext;
+  } catch(e) {}
+  return type === 'Video' ? 'mp4' : 'jpg';
+}
+
+function toggleSelect(key, cardEl) {
+  if (selectedItems.has(key)) {
+    selectedItems.delete(key);
+    cardEl.classList.remove('selected');
+  } else {
+    selectedItems.add(key);
+    cardEl.classList.add('selected');
+  }
+  updateSelCount();
+}
+
+function updateSelCount() {
+  const el = document.getElementById('sel-count');
+  if (el) el.textContent = selectedItems.size + ' selected';
+  const btn = document.getElementById('dl-sel-btn');
+  if (btn) btn.disabled = selectedItems.size === 0;
+}
+
+function stopCurrentVideo() {
+  if (currentlyPlaying) {
+    const card = currentlyPlaying;
+    const vid = card.querySelector('video');
+    if (vid) { vid.pause(); vid.src = ''; }
+    card.classList.remove('playing');
+    currentlyPlaying = null;
+  }
+}
+
+function togglePlay(card, r) {
+  if (card.classList.contains('playing')) {
+    stopCurrentVideo();
+    return;
+  }
+  stopCurrentVideo();
+  if (!r.previewVideo) return;
+
+  let vid = card.querySelector('video');
+  if (!vid) {
+    vid = document.createElement('video');
+    vid.autoplay = true;
+    vid.loop = true;
+    vid.muted = true;
+    vid.playsInline = true;
+    vid.controls = false;
+    card.insertBefore(vid, card.firstChild);
+  }
+  vid.src = r.previewVideo;
+  vid.play().catch(() => {});
+  card.classList.add('playing');
+  currentlyPlaying = card;
+}
+
+async function downloadSingle(url, filename, e) {
+  e.stopPropagation();
+  try {
+    const res = await fetch(url);
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); document.body.removeChild(a); }, 500);
+  } catch { window.open(url, '_blank'); }
+}
+
+function renderGroup(scene, index) {
+  const incVid = document.getElementById('inc-videos').checked;
+  const incPho = document.getElementById('inc-photos').checked;
+  const filtered = scene.results.filter(r =>
+    (r.type === 'Video' && incVid) || (r.type === 'Photo' && incPho)
+  );
+  const safe = `kw_${String(index+1).padStart(2,'0')}_${scene.keyword.replace(/[^a-z0-9]+/gi,'_').toLowerCase().slice(0,25)}`;
+
+  const group = document.createElement('div');
+  group.className = 'kw-group fade-in';
+
+  const header = document.createElement('div');
+  header.className = 'kw-header';
+  header.innerHTML = `
+    <span class="kw-num">${String(index+1).padStart(2,'0')}</span>
+    <span class="kw-tag">${scene.keyword}</span>
+    <span class="kw-count">${filtered.length} results</span>
+  `;
+  group.appendChild(header);
+
+  if (!filtered.length) {
+    const empty = document.createElement('p');
+    empty.style.cssText = 'font-size:11px;color:var(--text-dim);font-family:Space Mono,monospace;padding:4px 0 12px;';
+    empty.textContent = 'No results found';
+    group.appendChild(empty);
+    document.getElementById('footage-wrap').appendChild(group);
+    return;
+  }
+
+  const grid = document.createElement('div');
+  grid.className = 'footage-grid';
+
+  filtered.forEach((r, ri) => {
+    const key = `${index}-${ri}`;
+    const isVid = r.type === 'Video';
+    const ext = getFileExt(r.download, r.type);
+    const fname = `${safe}_${r.type.toLowerCase()}_${ri+1}.${ext}`;
+
+    const card = document.createElement('div');
+    card.className = 'media-card';
+    card.dataset.key = key;
+
+    // Thumbnail
+    if (r.preview) {
+      const img = document.createElement('img');
+      img.src = r.preview;
+      img.alt = '';
+      img.loading = 'lazy';
+      const noThumb = document.createElement('div');
+      noThumb.className = 'no-thumb';
+      noThumb.style.display = 'none';
+      noThumb.innerHTML = `${isVid ? '▶' : '◼'}<span>${r.source}</span>`;
+      img.onerror = function() { this.style.display='none'; noThumb.style.display='flex'; };
+      card.appendChild(img);
+      card.appendChild(noThumb);
+    } else {
+      const nt = document.createElement('div');
+      nt.className = 'no-thumb';
+      nt.innerHTML = `${isVid ? '▶' : '◼'}<span>${r.source}</span>`;
+      card.appendChild(nt);
+    }
+
+    // Play hint (for videos)
+    if (isVid && r.previewVideo) {
+      const hint = document.createElement('div');
+      hint.className = 'play-hint';
+      hint.innerHTML = '<div class="play-circle">▶</div>';
+      card.appendChild(hint);
+    }
+
+    // Badge
+    const badge = document.createElement('div');
+    badge.className = `card-badge ${isVid ? 'badge-vid' : 'badge-img'}`;
+    badge.textContent = isVid ? '▶ video' : '◼ photo';
+    card.appendChild(badge);
+
+    // Check
+    const check = document.createElement('div');
+    check.className = 'card-check';
+    check.textContent = '✓';
+    card.appendChild(check);
+
+    // Overlay
+    const overlay = document.createElement('div');
+    overlay.className = 'card-overlay';
+    overlay.innerHTML = `
+      <div class="overlay-info">
+        <div class="overlay-source">${r.source} · ${r.duration}</div>
+        <div class="overlay-title">${r.title}</div>
+      </div>
+    `;
+    const actions = document.createElement('div');
+    actions.className = 'overlay-actions';
+
+    const saveBtn = document.createElement('button');
+    saveBtn.className = 'ov-btn ov-save';
+    saveBtn.textContent = '↓ Save';
+    saveBtn.onclick = (e) => downloadSingle(r.download, fname, e);
+
+    const viewBtn = document.createElement('a');
+    viewBtn.className = 'ov-btn ov-view';
+    viewBtn.href = r.page || '#';
+    viewBtn.target = '_blank';
+    viewBtn.textContent = '↗ View';
+    viewBtn.onclick = e => e.stopPropagation();
+
+    actions.appendChild(saveBtn);
+    actions.appendChild(viewBtn);
+    overlay.appendChild(actions);
+    card.appendChild(overlay);
+
+    // Click: toggle play for video, toggle select for photo
+    card.onclick = function() {
+      if (isVid && r.previewVideo) {
+        if (!card.classList.contains('playing')) {
+          togglePlay(card, r);
+          return;
+        } else {
+          stopCurrentVideo();
+          return;
+        }
+      }
+      toggleSelect(key, card);
+    };
+
+    // Right-click to select video
+    card.oncontextmenu = function(e) {
+      e.preventDefault();
+      toggleSelect(key, card);
+    };
+
+    grid.appendChild(card);
+  });
+
+  group.appendChild(grid);
+
+  // Scene note for videos
+  if (filtered.some(r => r.type === 'Video')) {
+    const note = document.createElement('p');
+    note.style.cssText = 'font-family:Space Mono,monospace;font-size:9px;color:var(--text-dim);margin-top:8px;letter-spacing:0.05em;';
+    note.textContent = 'Click a video to preview inline · Right-click to select · Hover for save/view';
+    group.appendChild(note);
+  }
+
+  document.getElementById('footage-wrap').appendChild(group);
+}
+
+function renderStats() {
+  const videos = allResults.filter(r => r.type === 'Video').length;
+  const photos = allResults.filter(r => r.type === 'Photo').length;
+  const el = document.getElementById('stats');
+  el.style.display = 'grid';
+  el.innerHTML = `
+    <div class="stat"><div class="stat-n">${allResults.length}</div><div class="stat-l">Total Results</div></div>
+    <div class="stat"><div class="stat-n">${allScenes.length}</div><div class="stat-l">Vibes Generated</div></div>
+    <div class="stat"><div class="stat-n">${videos}</div><div class="stat-l">Videos</div></div>
+    <div class="stat"><div class="stat-n">${photos}</div><div class="stat-l">Photos</div></div>
+  `;
+}
+
+function buildCSV() {
+  const headers = ['keyword','type','source','title','photographer','duration','resolution','license','preview_url','download_url','page_url'];
+  const rows = allScenes.flatMap(scene =>
+    scene.results.map(r =>
+      [scene.keyword, r.type, r.source, r.title, r.photographer, r.duration, r.resolution, r.license, r.preview, r.download, r.page]
+      .map(v => `"${(v||'').replace(/"/g,'""')}"`)
+      .join(',')
+    )
+  );
+  return [headers.join(','), ...rows].join('\n');
+}
+
+function setDlStatus(msg, pct) {
+  const el = document.getElementById('dl-status');
+  const bar = document.getElementById('dl-prog');
+  if (el) el.textContent = msg;
+  if (bar && pct !== undefined) bar.style.width = Math.min(100, pct) + '%';
+}
+
+async function downloadSelected() {
+  const btn = document.getElementById('dl-sel-btn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Downloading...'; }
+
+  const items = [];
+  allScenes.forEach((scene, si) => {
+    const incVid = document.getElementById('inc-videos').checked;
+    const incPho = document.getElementById('inc-photos').checked;
+    const filtered = scene.results.filter(r =>
+      (r.type==='Video'&&incVid)||(r.type==='Photo'&&incPho)
+    );
+    const safe = `kw_${String(si+1).padStart(2,'0')}_${scene.keyword.replace(/[^a-z0-9]+/gi,'_').toLowerCase().slice(0,25)}`;
+    filtered.forEach((r, ri) => {
+      const key = `${si}-${ri}`;
+      if (!selectedItems.has(key) || !r.download) return;
+      const ext = getFileExt(r.download, r.type);
+      items.push({ url: r.download, filename: `${safe}_${r.type.toLowerCase()}_${ri+1}.${ext}`, type: r.type });
+    });
+  });
+
+  if (!items.length) { setDlStatus('Nothing selected.'); return; }
+
+  let done = 0, failed = 0;
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    setDlStatus(`[${i+1}/${items.length}] ${item.filename}`, Math.round(((i+1)/items.length)*100));
+    try {
+      const res = await fetch(item.url);
+      const blob = await res.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = item.filename;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); document.body.removeChild(a); }, 500);
+      done++;
+    } catch { failed++; }
+    await new Promise(r => setTimeout(r, item.type === 'Video' ? 800 : 300));
+  }
+  setDlStatus(`Done! ${done} files saved${failed ? ', ' + failed + ' failed' : ''}.`, 100);
+  if (btn) { btn.disabled = false; btn.innerHTML = `Download Selected (<span id="sel-count">${selectedItems.size} selected</span>)`; }
+}
+
+async function downloadAll() {
+  const btn = document.getElementById('dl-all-btn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Downloading...'; }
+
+  const items = [];
+  allScenes.forEach((scene, si) => {
+    const safe = `kw_${String(si+1).padStart(2,'0')}_${scene.keyword.replace(/[^a-z0-9]+/gi,'_').toLowerCase().slice(0,25)}`;
+    scene.results.forEach((r, ri) => {
+      if (!r.download) return;
+      const ext = getFileExt(r.download, r.type);
+      items.push({ url: r.download, filename: `${safe}_${r.type.toLowerCase()}_${ri+1}.${ext}`, type: r.type });
+    });
+  });
+
+  let done = 0, failed = 0;
+  setDlStatus(`Starting ${items.length} downloads...`, 2);
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    setDlStatus(`[${i+1}/${items.length}] ${item.filename}`, Math.round(((i+1)/items.length)*100));
+    try {
+      const res = await fetch(item.url);
+      const blob = await res.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = item.filename;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); document.body.removeChild(a); }, 500);
+      done++;
+    } catch { failed++; }
+    await new Promise(r => setTimeout(r, item.type === 'Video' ? 800 : 300));
+  }
+  setDlStatus(`Done! ${done} saved${failed ? ', ' + failed + ' failed' : ''}.`, 100);
+  if (btn) { btn.disabled = false; btn.textContent = 'Download All Media'; }
+}
+
+async function downloadDataZip() {
+  const btn = document.getElementById('dl-zip-btn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Building...'; }
+  setDlStatus('Building ZIP...', 10);
+  const zip = new JSZip();
+  const f = zip.folder('drift_footage');
+  f.file('results.csv', buildCSV());
+  f.file('results.json', JSON.stringify(allScenes, null, 2));
+  setDlStatus('Compressing...', 50);
+  const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 3 } },
+    meta => setDlStatus(`Compressing ${Math.round(meta.percent)}%`, Math.round(meta.percent * 0.5) + 50)
+  );
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'drift_footage_data.zip';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  setDlStatus('ZIP saved!', 100);
+  if (btn) { btn.disabled = false; btn.textContent = 'Download Data ZIP'; }
+}
+
+async function runDrift() {
+  const mood = document.getElementById('mood-input').value.trim();
+  const orKey = document.getElementById('or-key').value.trim();
+  const pexelsKey = document.getElementById('pexels-key').value.trim();
+  const pixabayKey = document.getElementById('pixabay-key').value.trim();
+  const model = document.getElementById('ai-model').value;
+  const perKw = Math.min(8, parseInt(document.getElementById('per-kw').value) || 4);
+  const kwCount = Math.min(20, parseInt(document.getElementById('kw-count').value) || 12);
+  const usePexels = document.getElementById('use-pexels').checked;
+  const usePixabay = document.getElementById('use-pixabay').checked;
+
+  if (!mood) return setStatus('Enter a mood or vibe first.', 'err');
+  if (!orKey) return setStatus('OpenRouter API key required.', 'err');
+  if (!pexelsKey && !pixabayKey) return setStatus('At least one stock API key required.', 'err');
+
+  const btn = document.getElementById('run-btn');
+  btn.disabled = true;
+  document.getElementById('footage-wrap').innerHTML = '';
+  document.getElementById('dl-wrap').innerHTML = '';
+  document.getElementById('stats').style.display = 'none';
+  allScenes = []; allResults = [];
+  selectedItems.clear();
+  stopCurrentVideo();
+  setProgress(0);
+
+  try {
+    setStatus(`Asking AI to expand "${mood}" into cinematic search keywords...`);
+    setProgress(5);
+
+    const keywords = await generateKeywords(mood, kwCount, orKey, model);
+    setStatus(`Generated ${keywords.length} keywords. Searching footage...`);
+    setProgress(20);
+
+    for (let i = 0; i < keywords.length; i++) {
+      const kw = keywords[i];
+      setStatus(`Searching [${i+1}/${keywords.length}]: "${kw}"...`);
+
+      const tasks = [];
+      if (usePexels && pexelsKey) {
+        tasks.push(searchPexelsVideos(kw, pexelsKey, perKw));
+        tasks.push(searchPexelsPhotos(kw, pexelsKey, perKw));
+      }
+      if (usePixabay && pixabayKey) {
+        tasks.push(searchPixabayVideos(kw, pixabayKey, perKw));
+        tasks.push(searchPixabayPhotos(kw, pixabayKey, perKw));
+      }
+
+      const batched = await Promise.all(tasks);
+      const results = batched.flat();
+      const scene = { keyword: kw, results };
+      allScenes.push(scene);
+      results.forEach(r => allResults.push({ ...r, keyword: kw }));
+
+      renderGroup(scene, i);
+      setProgress(20 + Math.round(((i+1)/keywords.length) * 78));
+    }
+
+    renderStats();
+    setProgress(100);
+    setStatus(`${allResults.length} results found across ${keywords.length} vibes.`, 'ok');
+
+    document.getElementById('dl-wrap').innerHTML = `
+      <div class="dl-section">
+        <div class="dl-section-title">Download Your Footage</div>
+        <p style="font-size:10px;color:var(--text-dim);font-family:Space Mono,monospace;margin-bottom:14px;line-height:1.7;">
+          Click a video card to preview inline. Right-click a video card to select it. Hover for quick save/view buttons.
+        </p>
+        <div class="dl-btns">
+          <button class="btn-dl" id="dl-sel-btn" onclick="downloadSelected()" disabled>Download Selected (<span id="sel-count">0 selected</span>)</button>
+          <button class="btn-dl" id="dl-all-btn" onclick="downloadAll()">Download All Media</button>
+          <button class="btn-dl" id="dl-zip-btn" onclick="downloadDataZip()">Download Data ZIP</button>
+        </div>
+        <div class="dl-status" id="dl-status"></div>
+        <div style="height:1px;background:var(--border);margin-top:10px;border-radius:1px;overflow:hidden;">
+          <div id="dl-prog" style="height:100%;background:linear-gradient(90deg,var(--blue-dim),var(--blue));width:0%;transition:width 0.3s ease;"></div>
+        </div>
+      </div>
+    `;
+
+  } catch(e) {
+    setStatus('Error: ' + e.message, 'err');
+    console.error(e);
+  }
+  btn.disabled = false;
+}
+</script>
+</body>
+</html>
